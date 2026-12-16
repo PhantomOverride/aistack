@@ -1,0 +1,4 @@
+model = "translategemma:4b"
+context_tokens = 4096
+max_output_tokens = 1024
+mode = "chat"

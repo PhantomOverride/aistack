@@ -1,0 +1,4 @@
+model = "hf.co/prithivMLmods/Qwen3.8-27B-abliterated-GGUF:Q4_K_M"
+context_tokens = 65536
+max_output_tokens = 4096
+mode = "chat"

@@ -2,10 +2,19 @@ name: aistack
 
 services:
   litellm:
-    image: ${LITELLM_IMAGE:-ghcr.io/berriai/litellm:main-latest}
+    image: ${LITELLM_IMAGE:-ghcr.io/berriai/litellm:v1.113.5}
     container_name: aistack-litellm
     restart: unless-stopped
-    command: ["--config", "/app/config.yaml", "--port", "4000", "--detailed_debug"]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        if [ "$$LITELLM_DETAILED_DEBUG" = true ]; then
+          exec litellm --config /app/config.yaml --port 4000 --detailed_debug;
+        else
+          exec litellm --config /app/config.yaml --port 4000;
+        fi
+    environment:
+      LITELLM_DETAILED_DEBUG: ${LITELLM_DETAILED_DEBUG:-false}
     ports:
       - "127.0.0.1:${LITELLM_PORT:-1337}:4000"
     volumes:
@@ -20,27 +29,27 @@ services:
       - aistack
 
   ollama:
-    image: ${OLLAMA_IMAGE:-docker.io/ollama/ollama:latest}
+    image: ${OLLAMA_IMAGE:-docker.io/ollama/ollama:0.40.22}
     container_name: aistack-ollama
     restart: unless-stopped
     ports:
       - "127.0.0.1:${OLLAMA_PORT:-1338}:11434"
     volumes:
       - ollama-models:/root/.ollama
+      - ${AISTACK_MODELFILES_DIR:?Set AISTACK_MODELFILES_DIR}:/aistack-modelfiles:ro
     devices:
       - ${OLLAMA_GPU_DEVICE:-/dev/null:/dev/null}
     networks:
       - aistack
 
   open-webui:
-    image: ${OPEN_WEBUI_IMAGE:-ghcr.io/open-webui/open-webui:main}
+    image: ${OPEN_WEBUI_IMAGE:-ghcr.io/open-webui/open-webui:v0.14.0}
     container_name: aistack-open-webui
     restart: unless-stopped
     ports:
       - "127.0.0.1:${OPEN_WEBUI_PORT:-1339}:8080"
     environment:
       ENABLE_OLLAMA_API: "false"
-      ENABLE_DIRECT_CONNECTIONS: "false"
       ENABLE_MEMORIES: "false"
       ENABLE_MEMORY_SYSTEM_CONTEXT: "false"
       ENABLE_MEMORY_BACKGROUND_REVIEW: "false"
@@ -48,7 +57,6 @@ services:
       ENABLE_SEARCH_QUERY_GENERATION: "false"
       ENABLE_CODE_EXECUTION: "false"
       ENABLE_CODE_INTERPRETER: "false"
-      ENABLE_EVALUATION_ARENA_MODELS: "false"
       ENABLE_VERSION_UPDATE_CHECK: "false"
       ENABLE_USER_WEBHOOKS: "false"
       DEFAULT_MODEL_METADATA: '{"capabilities":{"vision":false,"file_upload":false,"web_search":false,"image_generation":false,"code_interpreter":false,"citations":false,"usage":false,"builtin_tools":false}}'

@@ -1,0 +1,4 @@
+model = "lab-fast-model"
+context_tokens = 16384
+max_output_tokens = 4096
+mode = "chat"

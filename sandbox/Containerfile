@@ -1,0 +1,11 @@
+FROM docker.io/library/node:24.24.0-bookworm-slim
+
+ARG PI_VERSION=1.5.2
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends bash ca-certificates curl git python3 ripgrep \
+    && apt-get clean \
+    && npm install --global --ignore-scripts @earendil-works/pi-coding-agent@${PI_VERSION} \
+    && npm cache clean --force
+
+WORKDIR /source
+CMD ["sleep", "infinity"]

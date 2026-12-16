@@ -1,0 +1,4 @@
+model = "lab-offensive-model"
+context_tokens = 65536
+max_output_tokens = 4096
+mode = "chat"

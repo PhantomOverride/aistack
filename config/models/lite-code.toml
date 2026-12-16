@@ -1,0 +1,5 @@
+model = "llama3.2:3b"
+context_tokens = 32768
+max_output_tokens = 4096
+mode = "chat"
+supports_function_calling = true

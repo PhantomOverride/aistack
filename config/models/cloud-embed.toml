@@ -1,0 +1,4 @@
+model = "text-embedding-3-small"
+context_tokens = 128000
+max_output_tokens = 1024
+mode = "embedding"

@@ -1,5 +1,6 @@
 .runtime/
 config/config.env
+config/config.toml
 .venv/
 __pycache__/
 *.py[cod]

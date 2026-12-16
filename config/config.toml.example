@@ -1,0 +1,70 @@
+# Copy config.toml.example and models/ to ~/.config/aistack/.
+# Each profile maps aliases to one model definition file.
+
+[ports]
+litellm = 1337
+ollama = 1338
+open_webui = 1339
+
+[images]
+litellm = "ghcr.io/berriai/litellm:v1.113.5"
+ollama = "docker.io/ollama/ollama:0.40.22"
+open_webui = "ghcr.io/open-webui/open-webui:v0.14.0"
+
+[litellm]
+detailed_debug = false
+
+[ollama]
+# gpu_device = "nvidia.com/gpu=all"
+
+[sandbox]
+model = "default"
+image = "localhost/aistack-pi-sandbox:pi-1.5.2-node-24.24.0"
+
+[profiles.local]
+engine = "ollama"
+
+[profiles.local.models]
+default = "models/local-default.toml"
+code = "models/local-code.toml"
+translate = "models/local-translate.toml"
+fast = "models/local-fast.toml"
+offensive = "models/local-offensive.toml"
+embed = "models/local-embed.toml"
+
+[profiles.lite]
+engine = "ollama"
+
+[profiles.lite.models]
+default = "models/lite-default.toml"
+code = "models/lite-code.toml"
+translate = "models/lite-translate.toml"
+fast = "models/lite-fast.toml"
+offensive = "models/lite-offensive.toml"
+embed = "models/lite-embed.toml"
+
+[profiles.lab]
+engine = "openai"
+api_base = "https://lab.example.internal/v1"
+api_key = "replace-with-lab-secret"
+
+[profiles.lab.models]
+default = "models/lab-default.toml"
+code = "models/lab-code.toml"
+translate = "models/lab-translate.toml"
+fast = "models/lab-fast.toml"
+offensive = "models/lab-offensive.toml"
+embed = "models/lab-embed.toml"
+
+[profiles.cloud]
+engine = "openai"
+api_base = "https://api.openai.com/v1"
+api_key = "replace-with-cloud-secret"
+
+[profiles.cloud.models]
+default = "models/cloud-default.toml"
+code = "models/cloud-code.toml"
+translate = "models/cloud-translate.toml"
+fast = "models/cloud-fast.toml"
+offensive = "models/cloud-offensive.toml"
+embed = "models/cloud-embed.toml"

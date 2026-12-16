@@ -2,6 +2,47 @@
 
 aistack provides an unauthenticated OpenAI-compatible LiteLLM endpoint at `http://127.0.0.1:1337/v1`, a preconfigured Open WebUI at `http://127.0.0.1:1339`, and stable aliases such as `default` and `code` for local or remote inference.
 
+## Pi sandboxes
+
+Start the stack first (`aistack local`, `aistack lite`, `aistack lab`, or `aistack cloud`).
+The sandbox command checks that LiteLLM is running and responding; otherwise it exits
+with an instruction to start the stack. It builds a Pi image on first use and opens
+a shell in a new rootless Podman container. Run `pi` in that shell to use the harness.
+Exiting the shell stops the container; you can restart and reattach later by ID.
+
+```bash
+cd /path/to/project
+aistack sandbox                         # mount this folder read/write at /source
+aistack sb --mount /path/to/project --read-only
+aistack sb --mount /path/to/project --copy --model code
+aistack sb ls                           # list IDs, states, models, source paths
+aistack sb ID                           # start if stopped, then attach
+aistack sb clean                        # remove stopped sandbox containers
+```
+
+`--copy` puts a writable copy under the sandbox cache. With `--read-only`, Pi can
+still write scripts and results to `/output`. The default is a direct writable
+mount of the current directory. Each sandbox has a persistent
+`~/.cache/aistack/sandboxes/ID/` (or `$XDG_CACHE_HOME/aistack/sandboxes/ID/`)
+containing `output/`, Pi's agent directory and sessions in `pi/`, metadata, and
+`logs/`. The logs include terminal input/output transcripts and Podman lifecycle
+records. `clean` removes containers but retains these files for inspection.
+
+The sandbox joins the stack's Compose network and calls `http://litellm:4000/v1`
+using the selected alias (`default` unless `--model` or `[sandbox].model` changes it).
+LiteLLM keeps remote profile credentials; Pi receives only a dummy key. This uses
+the same separation as Kjell's container pattern while reusing aistack's existing
+inference proxy. No provider credential is copied into the sandbox image, config,
+or environment. The container has normal network access and can use the
+unauthenticated LiteLLM service while it runs. The sample local `default` and
+`code` routes advertise function calling for Pi. The underlying model must also
+handle tool calls correctly; if it does not, select a working lab or cloud route.
+
+The image installs Pi 1.5.2 and standard shell tools, following Kjell's pinned
+image approach. Set `[sandbox].image` in the private main config. Pi's context
+and output limits come from the selected model definition in the active profile.
+The sandbox handler is Python, invoked directly by `sb` and `sandbox`.
+
 It uses rootless Podman. LiteLLM, Ollama, and Open WebUI publish ports only on loopback, so no external network interface is exposed. Ollama also remains directly available at `http://127.0.0.1:1338` when the local profile is active. Open WebUI is preconfigured to call LiteLLM through the Compose network rather than Ollama directly. The private Compose network allows LiteLLM to reach Ollama and, for remote profiles, its configured upstream.
 
 ```
@@ -21,10 +62,10 @@ Linux laptop (rootless Podman)
                         |
   Local clients -- 127.0.0.1:1338 --> local models
 
-  All published ports bind to 127.0.0.1; only LiteLLM has remote egress.
+  The stack services publish ports only on 127.0.0.1; LiteLLM can reach its remote upstream.
 ```
 
-Open WebUI starts in text-only mode: function/tool calling is disabled in local LiteLLM alias metadata, and Open WebUI disables memories, web search, search-query generation, code execution/interpreter, direct connections, and user webhooks. This avoids unsupported native-tool flows with local models. Enable a feature only after validating it with the selected model.
+Open WebUI starts in text-only mode: it disables memories, web search, search-query generation, code execution/interpreter, and user webhooks. The local `default` and `code` LiteLLM aliases advertise function calling for Pi, but Open WebUI's own tools stay disabled. Enable a WebUI feature only after validating it with the selected model.
 
 ## Prerequisites
 
@@ -32,10 +73,10 @@ Install rootless Podman and a Podman Compose provider for your distribution. On 
 
 ```bash
 sudo apt update
-sudo apt install -y podman podman-compose gettext-base
+sudo apt install -y podman podman-compose python3
 ```
 
-`gettext-base` provides `envsubst` for remote profile rendering.
+Python 3.11 or newer is required for the standard-library TOML parser.
 
 Run `podman info` as the target user before installation. It must succeed without `sudo`.
 
@@ -96,8 +137,9 @@ podman --remote run --rm --device nvidia.com/gpu=all \
 Enable the CDI device in the private AI Stack configuration, then recreate the local profile:
 
 ```bash
-printf '\nOLLAMA_GPU_DEVICE=nvidia.com/gpu=all\n' >> ~/.config/aistack/config.env
-chmod 600 ~/.config/aistack/config.env
+# In ~/.config/aistack/config.toml, set:
+# [ollama]
+# gpu_device = "nvidia.com/gpu=all"
 aistack local
 ```
 
@@ -115,9 +157,11 @@ Look for `library=CUDA` and the NVIDIA GPU model. During an inference request, `
 ./scripts/install.sh
 ```
 
-The installer places the helper in `~/.local/bin/aistack` and creates a mode-`0600` user configuration file at `~/.config/aistack/config.env`. Add `~/.local/bin` to `PATH` if needed. If the configuration already exists, the installer asks before overwriting it and keeps the existing file by default.
+The installer places the helper in `~/.local/bin/aistack`, creates a mode-`0600` main configuration file at `~/.config/aistack/config.toml`, and copies missing model definitions to `~/.config/aistack/models/`. Add `~/.local/bin` to `PATH` if needed. Existing model files are kept; the installer asks before overwriting the main file. If you have an older `config.env`, it is retained so you can copy custom values into the new TOML files.
 
-Every profile reads `~/.config/aistack/config.env`, so it must exist before running any command; the installer seeds it from `config/config.env.example`. Run `./scripts/install.sh uninstall` to remove the helper symlink and the configuration directory. Uninstall leaves containers and volumes untouched; run `aistack reset all` first to remove those.
+Container image versions are pinned in the sample configuration and Compose defaults. See [MAINTENANCE.md](MAINTENANCE.md) when updating them. Set `[litellm].detailed_debug = true` in the private config only while troubleshooting; it defaults to `false`.
+
+Every profile reads `~/.config/aistack/config.toml`, which references one TOML file per model alias and profile. Run `aistack config check local` (or `lite`, `lab`, `cloud`) to validate the configuration without starting containers. Run `./scripts/install.sh uninstall` to remove the helper symlink. It preserves your configuration, containers, and volumes; run `aistack reset all` before uninstalling if you want to remove the stack volumes.
 
 ## Profiles
 
@@ -139,9 +183,9 @@ aistack reset openwebui
 
 When an Ollama model registry requires redirects that its default pull client cannot follow, use `aistack local --insecure-pull` or `aistack lite --insecure-pull`. This passes `--insecure` only to model downloads performed by that command.
 
-Every local alias has an Ollama context window setting. `local` uses 16K by default and 64K for `code` and `offensive`; `lite` uses 4K by default and 32K for `code` and `offensive`. The remaining local aliases initially use their profile default. Adjust the matching `*_CONTEXT` variables in the private configuration for the available memory and model limits. The lab profile sends the same settings as `local` as Ollama-compatible request options. Cloud routing does not set them because context behavior is provider and model specific.
+Each model file declares its upstream `model`, `context_tokens`, `max_output_tokens`, and `mode`; chat models can also declare function-calling capabilities. For example, edit `~/.config/aistack/models/local-default.toml` to choose Gemma and 16K context. On `aistack local`, the renderer writes `FROM gemma4:e4b-it-qat`, `PARAMETER num_ctx 16384`, and `PARAMETER num_predict 4096` into an Ollama Modelfile, creates `aistack-local-default`, and points LiteLLM's `default` alias at that derived model. Ollama therefore runs with the declared limits for chat completions and Responses requests. The lab and cloud values describe upstream limits for LiteLLM and Pi; aistack cannot change a remote provider's actual context window.
 
-`aistack reset all` stops the stack and removes its persistent Ollama model cache and Open WebUI data volumes. `aistack reset ollama` removes only the Ollama model cache; `aistack reset openwebui` removes only Open WebUI data. Reset does not remove images, Podman data from other projects, or `~/.config/aistack/config.env`. The next `local` or `lite` run downloads required models again.
+`aistack reset all` stops the stack and removes its persistent Ollama model cache and Open WebUI data volumes. `aistack reset ollama` removes only the Ollama model cache; `aistack reset openwebui` removes only Open WebUI data. Reset does not remove images, Podman data from other projects, or `~/.config/aistack/config.toml`. The next `local` or `lite` run downloads required models again.
 
 Local aliases are for this demo are:
 
@@ -154,7 +198,7 @@ Local aliases are for this demo are:
 | `embed` | `bge-m3` |
 
 
-`config/config.env.example` documents equivalent per-alias settings for both remote profiles, including `LAB_EMBED_MODEL` and `CLOUD_EMBED_MODEL` so the `embed` alias works on `lab` and `cloud` as well. `CLOUD_API_BASE=https://api.openai.com/v1` uses OpenAI directly; any OpenAI-compatible base URL is also supported.
+The sample [main config](config/config.toml.example) references separate files in [models](config/models) for `local`, `lite`, `lab`, and `cloud`. Edit the profile's `api_base` and `api_key` for remote routing. All four profiles include an `embed` alias. Local and lite use Ollama; lab and cloud use OpenAI-compatible upstreams. LiteLLM sends chat completions to upstream chat completions and Responses to upstream Responses when supported.
 
 ## Security Boundary
 
@@ -223,7 +267,9 @@ curl -i -sS http://127.0.0.1:1338/api/tags
 
 # Render the effective local Compose configuration without changing containers.
 cd /home/kali/aistack
-LITELLM_CONFIG=$PWD/config/litellm.local.yaml.template podman compose -f compose.yaml config
+LITELLM_CONFIG=$PWD/.runtime/litellm.yaml \
+  AISTACK_MODELFILES_DIR=$PWD/.runtime/ollama \
+  podman compose -f compose.yaml config
 ```
 
-LiteLLM runs with `--detailed_debug`; inspect its log first when a request reaches the proxy but does not produce the expected model response.
+For detailed request diagnostics, set `[litellm].detailed_debug = true` in the private config and restart the active profile. Restore `false` afterward; detailed logs may contain prompts and source text.

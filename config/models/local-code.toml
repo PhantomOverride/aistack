@@ -1,0 +1,5 @@
+model = "gemma4:e4b-it-qat"
+context_tokens = 65536
+max_output_tokens = 4096
+mode = "chat"
+supports_function_calling = true
